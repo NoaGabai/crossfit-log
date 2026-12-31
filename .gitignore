@@ -1,0 +1,24 @@
+# נתונים אישיים ומדיה — לא עולים לגיט
+data/
+fixtures/
+media/
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.webp
+*.gif
+*.mp4
+*.mov
+*.zip
+# גיבויים וייצוא של היומן
+crossfit-log-backup*.json
+*.backup.json
+# הקשר פרטי / תיעוד פנימי
+CLAUDE.md
+docs/
+# סביבה וסודות
+.env
+.env.*
+node_modules/
+.DS_Store
