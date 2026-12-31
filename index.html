@@ -282,6 +282,12 @@ function bkView(){
  ${st.msg?`<div class="note" role="status" style="margin-top:16px">${esc(st.msg)}</div>`:''}
  ${st.files?(st.files.length?st.files.map(f=>`<button class="card item" data-act="bkpick" data-id="${esc(f.id)}"><div class="row"><b dir="ltr">${esc(f.title||f.name||f.id)}</b><span class="tag">שחזר</span></div></button>`).join(''):'<p class="mu">לא נמצאו גיבויים ב-Drive.</p>'):''}
  ${st.pending?`<div class="card"><b>להחליף את הנתונים כאן בגיבוי "${esc(st.pending.name)}"?</b><p class="mu">${st.pending.data.L.sets.length} סטים בגיבוי, ${n} כרגע. הפעולה מחליפה את כל הנתונים המקומיים.</p><button class="btn" data-act="bkapply">החלף נתונים</button><button class="btn ghost" data-act="bkcancel" style="margin-top:8px">ביטול</button></div>`:''}
+ <span class="lbl" style="margin-top:24px">גיבוי לקובץ</span>
+ <div class="pair"><button class="btn ghost" data-act="bkdl" style="margin:8px 0 0">הורד קובץ</button><button class="btn ghost" data-act="bkfile" style="margin:8px 0 0">טען מקובץ</button></div><input type="file" accept="application/json,.json" id="bk_file" class="vh" tabindex="-1" aria-hidden="true">
+ <span class="lbl" style="margin-top:24px">זיהוי תמונה מחוץ ל-Claude</span>
+ <p class="mu" style="font-size:13px">${getKey()?'מפתח API שמור בדפדפן הזה.':'מפתח API של Anthropic. נשמר בדפדפן הזה בלבד ונשלח רק ל-Anthropic. מומלץ מפתח עם תקרת הוצאה נמוכה.'}</p>
+ <input type="password" id="key_in" placeholder="sk-ant-…" autocomplete="off" aria-label="מפתח API" dir="ltr">
+ <div class="pair"><button class="btn ghost" data-act="keysave" style="margin:8px 0 0">שמור מפתח</button><button class="btn ghost" data-act="keydel" style="margin:8px 0 0">מחק מפתח</button></div>
  <span class="lbl" style="margin-top:24px">גיבוי בטקסט</span>
  <textarea id="bk_txt" aria-label="נתוני גיבוי" spellcheck="false">${esc(st.txt)}</textarea>
  <div class="pair"><button class="btn ghost" data-act="bkcopy" style="margin:8px 0 0">העתק נתונים</button><button class="btn ghost" data-act="bkimp" style="margin:8px 0 0">ייבא מהטקסט</button></div>`
@@ -311,9 +317,10 @@ async function bkPick(id){
 let SMP=null,SLIM=null,SCTL=null;
 try{if(window.claude&&window.claude.use)window.claude.use('sample').then(async s=>{SMP=s;if(s){try{SLIM=await s.limits()}catch(e){}}}).catch(()=>{})}catch(e){}
 const scanNote=N=>`<div class="note">זוהה מהתמונה${N.program?' · '+esc(N.program):''}. בדוק תרגילים וסטים, ואז הזן משקלים ותוצאה.${(N.notes||[]).map(x=>'<br>'+esc(x)).join('')}</div>`;
-const scanView=()=>`<div class="top"><button class="back" data-act="scancancel" aria-label="חזרה">${ic('back')}</button><h1>קורא את התמונה</h1></div>`+(st.scanErr?`<div class="note" role="status">${esc(st.scanErr)}</div><button class="btn" data-act="newwod">הזנה ידנית של אימון</button>`:`<p class="mu" role="status">מזהה תרגילים, סטים ומטקון. זה לוקח עד דקה.</p><button class="btn ghost" data-act="scancancel">ביטול</button>`);
+const scanView=()=>`<div class="top"><button class="back" data-act="scancancel" aria-label="חזרה">${ic('back')}</button><h1>קורא את התמונה</h1></div>`+(st.scanErr?`<div class="note" role="status">${esc(st.scanErr)}</div>${st.needKey?'<button class="btn" data-act="go" data-v="bk">הגדרת מפתח API</button>':''}<button class="btn ghost" data-act="newwod">הזנה ידנית של אימון</button>`:`<p class="mu" role="status">מזהה תרגילים, סטים ומטקון. זה לוקח עד דקה.</p><button class="btn ghost" data-act="scancancel">ביטול</button>`);
 function scanErrMsg(e){const c=e&&e.code;
  if(c==='not_granted'||c==='sampling_disabled'||c==='not_declared')return 'לא אושרה גישה ל-Claude עבור הדף הזה.';
+ if(c==='bad_key')return 'המפתח לא התקבל. בדקו אותו בהגדרות הגיבוי.';
  if(c==='rate_limited')return 'הגעת למגבלת שימוש. נסה שוב מאוחר יותר.';
  if(c==='image_rejected'||c==='images_unavailable')return 'לא הצלחתי לקרוא את התמונה. נסה צילום מסך אחר.';
  if(c==='invalid_json'||c==='refused'||c==='empty_completion')return 'לא הצלחתי לזהות אימון בתמונה הזו.';
@@ -333,9 +340,24 @@ function draftFrom(r){
  if(!str.length&&!desc)return null;
  return {d,name:String(r.program||'').slice(0,60),str:str.length?str:[{ex:'bs',sets:[{w:'',r:5}]}],mc:{desc,type,v:'',v2:''},photo:true,program:String(r.program||'').slice(0,60),notes:(Array.isArray(r.notes)?r.notes:[]).map(String).slice(0,4),newEx}
 }
+// ===== מחוץ ל-Claude: מפתח API אישי (נשמר בדפדפן בלבד) =====
+const KEYN='cf7key';
+const getKey=()=>{try{return localStorage.getItem(KEYN)||''}catch(e){return ''}};
+async function toJpeg(file){
+ const bmp=await createImageBitmap(file),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+ c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',.85).split(',')[1]}
+async function askApi(prompt,file,signal){
+ let b64;try{b64=await toJpeg(file)}catch(e){throw {code:'image_rejected'}}
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':getKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:prompt}]}]})});
+ if(!r.ok)throw {code:r.status===401||r.status===403?'bad_key':r.status===429?'rate_limited':'upstream_error'};
+ const j=await r.json(),t=(j.content||[]).map(c=>c.text||'').join(''),a=t.indexOf('{'),z=t.lastIndexOf('}');
+ if(a<0||z<a)throw {code:'invalid_json'};
+ try{return JSON.parse(t.slice(a,z+1))}catch(e){throw {code:'invalid_json'}}}
 async function scan(file){
- st.v='scan';st.scanErr='';render();
- if(!SMP||!(SLIM&&SLIM.images)){st.scanErr='זיהוי תמונה עובד רק כשהדף פתוח בתוך Claude. אפשר להזין את האימון ידנית.';render();return}
+ st.v='scan';st.scanErr='';st.needKey=0;render();
+ const viaC=!!(SMP&&SLIM&&SLIM.images);
+ if(!viaC&&!getKey()){st.scanErr='כדי לזהות תמונה מחוץ ל-Claude צריך מפתח API של Anthropic. אפשר להוסיף אותו בהגדרות הגיבוי, או להזין את האימון ידנית.';st.needKey=1;render();return}
  const ctl=SCTL=new AbortController();
  const ids=Object.keys(EX).map(k=>k+' = '+nm(k)).join('\n');
  const prompt=`The image is a screenshot of a CrossFit gym app showing one day's workout plan (it has no results). Extract it as JSON.
@@ -351,7 +373,7 @@ Rules:
 Known movements:
 ${ids}`;
  try{
-  const r=await SMP.json(prompt,{images:file,signal:ctl.signal,cache:false});
+  const r=viaC?await SMP.json(prompt,{images:file,signal:ctl.signal,cache:false}):await askApi(prompt,file,ctl.signal);
   if(st.v!=='scan')return;
   const dr=r&&typeof r==='object'?draftFrom(r):null;
   if(!dr){st.scanErr='לא זוהה אימון בתמונה הזו. אפשר לנסות תמונה ברורה יותר או להזין ידנית.';render();return}
@@ -389,6 +411,10 @@ document.addEventListener('click',e=>{
  else if(d.act==='bkpick'){bkPick(d.id)}
  else if(d.act==='bkcancel'){st.pending=null;render()}
  else if(d.act==='bkapply'){L=st.pending.data.L;if(!Array.isArray(L.cw))L.cw=[];if(L.xe)Object.assign(EX,L.xe);L.seeded=1;save();st.pending=null;st.files=null;st.msg='הנתונים שוחזרו';render();toast('שוחזר')}
+ else if(d.act==='bkdl'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapshot()],{type:'application/json'}));a.download='crossfit-log-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast('הקובץ ירד')}
+ else if(d.act==='bkfile'){document.getElementById('bk_file').click()}
+ else if(d.act==='keysave'){const v=(st.key||'').trim();if(!/^sk-ant-/.test(v)){st.msg='המפתח אמור להתחיל ב-sk-ant-';render();return}try{localStorage.setItem(KEYN,v);st.msg='המפתח נשמר בדפדפן הזה'}catch(e){st.msg='לא ניתן לשמור בדפדפן הזה'}st.key='';render()}
+ else if(d.act==='keydel'){try{localStorage.removeItem(KEYN)}catch(e){}st.key='';st.msg='המפתח נמחק';render()}
  else if(d.act==='bkcopy'){st.txt=snapshot();render();const ta=$('#bk_txt');ta.select();try{navigator.clipboard.writeText(st.txt).then(()=>toast('הועתק')).catch(()=>toast('סמן והעתק ידנית'))}catch(e){toast('סמן והעתק ידנית')}}
  else if(d.act==='bkimp'){try{const x=JSON.parse(st.txt);if(valid(x)){st.pending={name:'מהטקסט',data:x};st.msg=''}else st.msg='הטקסט לא נראה כגיבוי של האפליקציה.'}catch(e){st.msg='הטקסט אינו JSON תקין.'}render()}
  else if(d.act==='newwod'){st.nw=newNW();st.v='nw';render()}
@@ -437,6 +463,7 @@ function fillSel(sel,q,cur){
 }
 document.addEventListener('input',e=>{
  const t=e.target;
+ if(t.id==='key_in'){st.key=t.value;return}
  if(t.id==='bk_txt'){st.txt=t.value;return}
  if(SQ[t.id]){st.q[SQ[t.id][0]]=t.value;$('#lst').innerHTML=SQ[t.id][1]();return}
  if(t.id==='q_ex'){st.q.ex=t.value;$('#chipsc').innerHTML=chipHtml(exRoots());return}
@@ -450,6 +477,7 @@ document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.nx!==undefined){st.nw.str[+t.dataset.nx].ex=t.value}
  if(t.id==='nmt'){st.nw.mc.type=t.value;st.nw.mc.v='';st.nw.mc.v2='';render()}
+ if(t.id==='bk_file'&&t.files.length){const f=t.files[0];f.text().then(x=>{try{const d=JSON.parse(x);if(valid(d)){st.pending={name:f.name,data:d};st.msg=''}else st.msg='הקובץ לא נראה כגיבוי של האפליקציה.'}catch(e){st.msg='הקובץ אינו JSON תקין.'}render()});t.value=''}
  if(t.id==='mx'){st.man.ex=t.value;render()}
  if(t.id==='md'){st.man.d=t.value}
  if((t.id==='ph_cam'||t.id==='ph_up')&&t.files.length){

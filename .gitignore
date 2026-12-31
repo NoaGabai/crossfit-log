@@ -1,4 +1,4 @@
-# נתונים אישיים ומדיה — לא עולים לגיט
+# Personal data and media: never committed
 data/
 fixtures/
 media/
@@ -11,14 +11,17 @@ media/
 *.mp4
 *.mov
 *.zip
-# גיבויים וייצוא של היומן
+# Log backups and exports
 crossfit-log-backup*.json
 *.backup.json
-# הקשר פרטי / תיעוד פנימי
+# Private context / internal docs
 CLAUDE.md
 docs/
-# סביבה וסודות
+# Environment and secrets
 .env
 .env.*
 node_modules/
 .DS_Store
+
+# Exception: the product roadmap image
+!product/roadmap.png
